@@ -16,6 +16,7 @@ import {
   type ProgressStore,
 } from '@/lib/storage'
 import { daysUntilDrill } from '@/lib/mission'
+import { literacyForDate } from '@/lib/literacy'
 
 export default function TodayPage() {
   const [today] = useState(() => new Date())
@@ -25,6 +26,7 @@ export default function TodayPage() {
   const [openId, setOpenId] = useState<string | null>(null)
 
   const key = dateKey(today)
+  const literacy = literacyForDate(today)
 
   useEffect(() => {
     setProgress(loadProgress())
@@ -159,6 +161,46 @@ export default function TodayPage() {
         </section>
       )}
 
+      <section className="glass page-block" aria-label="今日识字与英语">
+        <h3 style={{ color: 'var(--pink-deep)', display: 'flex', alignItems: 'center', gap: 8 }}>
+          📖 今日识字 · {literacy.theme.emoji} English
+        </h3>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 10 }}>
+          {literacy.newChars.map((h) => (
+            <div
+              key={h.char}
+              className="glass"
+              style={{ padding: '10px 14px', borderRadius: 14, textAlign: 'center', minWidth: 96 }}
+            >
+              <div style={{ fontSize: 34, lineHeight: 1.15, fontWeight: 700 }}>{h.char}</div>
+              <div style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>
+                {h.py} · {h.word}
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>{h.note}</div>
+            </div>
+          ))}
+          <div style={{ fontSize: 12, color: 'var(--muted)', alignSelf: 'center', fontWeight: 600 }}>
+            昨日复习：{literacy.reviewChars.map((h) => h.char).join('、')}
+            <br />
+            {literacy.cycleNote}
+          </div>
+        </div>
+        <p style={{ marginTop: 10 }}>
+          {literacy.theme.words.map((w) => (
+            <span key={w.en} style={{ marginRight: 12, fontWeight: 700 }}>
+              {w.en} <span style={{ color: 'var(--muted)', fontWeight: 600 }}>{w.cn}</span>
+            </span>
+          ))}
+          <span style={{ display: 'block', marginTop: 4 }}>
+            {literacy.theme.sentence} <span style={{ color: 'var(--muted)' }}>{literacy.theme.sentenceCn}</span>
+          </span>
+        </p>
+        <div className="guide-tag">
+          照读话术：汉字「跟我念——{literacy.newChars.map((h) => h.char).join('、')}」，各认 2 分钟就够；
+          英语只玩指认和动作，敢开口比发音准更重要
+        </div>
+      </section>
+
       <div className="section-title">
         <h2>今日跟练</h2>
         <span className="hint">点标题展开 · 话术可照读</span>
@@ -230,6 +272,7 @@ export default function TodayPage() {
 
       <div className="foot-links">
         <Link href="/mission/">🚨 防诱拐演练任务页 · 随时可回看</Link>
+        <Link href="/nose/">👃 小鼻子课堂 · 护鼻五图</Link>
       </div>
     </main>
   )

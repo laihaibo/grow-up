@@ -69,6 +69,9 @@ const BRAVE_HINTS: Record<string, string> = {
   'brave-trusted-adults': '把安全大人名单贴在看得见的地方，睡前再练一遍“我需要帮助。”',
   'brave-story-talk': '讲完故事问她：如果是你，你会怎么做？能说出一个办法就值得鼓掌。',
   'brave-power-pose': '明天出门前一起叉腰充电 20 秒，喊出“我可以保护自己！我说得出来！”',
+  'brave-tease-reply': '嘲笑的人想看她哭看她急。平静回一句“他是大英雄”+ 走开 + 不停就报告老师——三招练熟，嘲笑就不好玩了。',
+  'brave-property-broken': '心爱的东西被弄坏，可以生气可以难过，但要说那句话：“这是我的，你不可以弄坏！”然后告诉老师。',
+  'brave-loud-hurt': '被打了不用忍着：大声喊“疼！你不可以打我！”边喊边去找老师。喊出来是让大人听见，不是吵架。',
   _default: '练习说“停”、走开、告诉老师/家长。告诉大人不是告状，是保护自己。',
 }
 
@@ -187,6 +190,9 @@ function computeSelection(date: Date, adjust: PlanAdjust | undefined, recent: Ma
     .sort((x, y) => y.s - x.s)[0]?.a
   if (braveSeed) take(braveSeed)
 
+  // 勇敢活动由上面的专属槽位唯一保证，其余环节不再抽选（否则 brave 池变大后一天会出现两条）
+  const notBrave = (a: Activity) => !a.id.startsWith('brave-')
+
   // 演练窗口内注入当日防诱拐任务（确定性，按日历）
   if (missionDay) {
     const mAct = pool.find((a) => a.id === missionDay.activityId)
@@ -196,7 +202,7 @@ function computeSelection(date: Date, adjust: PlanAdjust | undefined, recent: Ma
   // 每个必选领域各取一条
   for (const domain of mustDomains) {
     const pick = pool
-      .filter((a) => a.domain === domain && !used.has(a.id))
+      .filter((a) => a.domain === domain && !used.has(a.id) && notBrave(a))
       .map((a) => ({ a, s: score(a) }))
       .sort((x, y) => y.s - x.s)[0]?.a
     if (pick) take(pick)
@@ -210,7 +216,7 @@ function computeSelection(date: Date, adjust: PlanAdjust | undefined, recent: Ma
     const needMinutes = total < softMin
     if (!needSlots && !needMinutes) break
     const pick = pool
-      .filter((a) => !used.has(a.id) && total + a.minutes <= softMax)
+      .filter((a) => !used.has(a.id) && total + a.minutes <= softMax && notBrave(a))
       .map((a) => ({ a, s: score(a) }))
       .sort((x, y) => y.s - x.s)[0]?.a
     if (pick) {
@@ -220,7 +226,7 @@ function computeSelection(date: Date, adjust: PlanAdjust | undefined, recent: Ma
     }
     // 放宽：挑还能塞下的最短活动
     const fallback = pool
-      .filter((a) => !used.has(a.id) && total + a.minutes <= softMax + 25)
+      .filter((a) => !used.has(a.id) && total + a.minutes <= softMax + 25 && notBrave(a))
       .sort((x, y) => x.minutes - y.minutes)[0]
     if (!fallback) break
     take(fallback)
