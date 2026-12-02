@@ -17,6 +17,7 @@ import {
 } from '@/lib/storage'
 import { daysUntilDrill } from '@/lib/mission'
 import { literacyForDate } from '@/lib/literacy'
+import GlyphEvolution from '@/app/components/GlyphEvolution'
 
 export default function TodayPage() {
   const [today] = useState(() => new Date())
@@ -163,27 +164,35 @@ export default function TodayPage() {
 
       <section className="glass page-block" aria-label="今日识字与英语">
         <h3 style={{ color: 'var(--pink-deep)', display: 'flex', alignItems: 'center', gap: 8 }}>
-          📖 今日识字 · {literacy.theme.emoji} English
+          📖 今日识字「{literacy.phrase}」 · {literacy.theme.emoji} English
         </h3>
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 10 }}>
           {literacy.newChars.map((h) => (
             <div
               key={h.char}
               className="glass"
-              style={{ padding: '10px 14px', borderRadius: 14, textAlign: 'center', minWidth: 96 }}
+              style={{
+                padding: '10px 12px',
+                borderRadius: 14,
+                textAlign: 'center',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+              }}
             >
-              <div style={{ fontSize: 34, lineHeight: 1.15, fontWeight: 700 }}>{h.char}</div>
+              <div style={{ fontSize: 38, lineHeight: 1.15, fontWeight: 700 }}>{h.char}</div>
               <div style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>
                 {h.py} · {h.word}
               </div>
               <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>{h.note}</div>
+              <GlyphEvolution char={h.char} />
             </div>
           ))}
-          <div style={{ fontSize: 12, color: 'var(--muted)', alignSelf: 'center', fontWeight: 600 }}>
-            昨日复习：{literacy.reviewChars.map((h) => h.char).join('、')}
-            <br />
-            {literacy.cycleNote}
-          </div>
+        </div>
+        <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8, fontWeight: 600 }}>
+          昨日复习：{literacy.reviewChars.map((h) => h.char).join('、')}
+          <br />
+          {literacy.cycleNote}
         </div>
         <p style={{ marginTop: 10 }}>
           {literacy.theme.words.map((w) => (
@@ -196,8 +205,8 @@ export default function TodayPage() {
           </span>
         </p>
         <div className="guide-tag">
-          照读话术：汉字「跟我念——{literacy.newChars.map((h) => h.char).join('、')}」，各认 2 分钟就够；
-          英语只玩指认和动作，敢开口比发音准更重要
+          照读话术：汉字「跟我念——{literacy.phrase}」，一字认 2 分钟就够；每个字点开「猜猜它是哪个字」，
+          看看甲骨文像什么，再看它一路变成今天的写法；英语只玩指认和动作，敢开口比发音准更重要
         </div>
       </section>
 
@@ -273,6 +282,7 @@ export default function TodayPage() {
       <div className="foot-links">
         <Link href="/mission/">🚨 防诱拐演练任务页 · 随时可回看</Link>
         <Link href="/nose/">👃 小鼻子课堂 · 护鼻五图</Link>
+        <Link href="/knee/">🦵 护膝小课堂 · 随地跪拜小骑士</Link>
       </div>
     </main>
   )
