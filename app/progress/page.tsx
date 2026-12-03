@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ACTIVITY_BY_ID, ALL_ACTIVITIES, CHOICE_BY_ID, CHOICE_PROMPTS, DOMAIN_META, ageInfo, type Domain } from '@/lib/activities'
-import { buildDayPlan, dateKey } from '@/lib/plan'
+import { LITERACY_ID, buildDayPlan, dateKey } from '@/lib/plan'
 import { loadProgress, saveProgress, type ProgressStore } from '@/lib/storage'
 
 const DOMAINS = Object.keys(DOMAIN_META) as Domain[]
@@ -54,7 +54,7 @@ export default function ProgressPage() {
       for (const [k, v] of Object.entries(next)) {
         if (/^\d{4}-\d{2}-\d{2}$/.test(k) && Array.isArray(v)) {
           const ids = v.filter(
-            (x) => typeof x === 'string' && (ACTIVITY_BY_ID.has(x) || CHOICE_BY_ID.has(x)),
+            (x) => typeof x === 'string' && (ACTIVITY_BY_ID.has(x) || CHOICE_BY_ID.has(x) || x === LITERACY_ID),
           )
           dropped += v.length - ids.length
           if (ids.length) cleaned[k] = ids
@@ -97,7 +97,7 @@ export default function ProgressPage() {
       const d = new Date(today)
       d.setDate(d.getDate() - i)
       const p = buildDayPlan(d)
-      const ids = new Set([p.choice.id, ...p.slots.map((s) => s.id)])
+      const ids = new Set([p.choice.id, LITERACY_ID, ...p.slots.map((s) => s.id)])
       planned += ids.size
       done += (progress[p.dateKey] || []).filter((id) => ids.has(id)).length
     }
@@ -119,6 +119,11 @@ export default function ProgressPage() {
         d.setDate(start.getDate() + i)
         if (d > today) break
         for (const id of progress[dateKey(d)] || []) {
+          if (id === LITERACY_ID) {
+            counts.language++
+            total++
+            continue
+          }
           const a = ACTIVITY_BY_ID.get(id)
           if (a) {
             counts[a.domain]++
@@ -146,6 +151,10 @@ export default function ProgressPage() {
     const map: Record<Domain, number> = { health: 0, language: 0, social: 0, science: 0, art: 0 }
     for (const list of Object.values(progress)) {
       for (const id of list) {
+        if (id === LITERACY_ID) {
+          map.language++
+          continue
+        }
         const a = ACTIVITY_BY_ID.get(id)
         if (a) {
           map[a.domain]++

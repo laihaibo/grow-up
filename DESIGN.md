@@ -48,7 +48,7 @@ Apple iOS Liquid Glass, **child-loved pink** — frosted rose glass over candy-m
 ## Layout
 - 390×844 mobile-first, 16px gutters
 - Floating pink glass header（logo + brand + 年龄徽章 + 本周入口）→ time ribbon → activity stack → tab bar
-- Weekday 6–7 cards + 自选角; weekend 13–16 + 自选角（由 `lib/plan.ts` 按预算填充）
+- 工作日 4 档跟练 + 识字卡 + 自选角，按动 → 玩 → 说 → 识字排列；周末同一顺序拉长（由 `lib/plan.ts` 按预算填充）
 
 ## Signature
 1. Pink **time ribbon** (domains × minutes)

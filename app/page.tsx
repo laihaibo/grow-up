@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { DOMAIN_META, FOCUS_META, type FocusTag } from '@/lib/activities'
-import { buildDayPlan, dateKey, type PlanSlot } from '@/lib/plan'
+import { LITERACY_ID, LITERACY_MINUTES, buildDayPlan, dateKey, type PlanSlot } from '@/lib/plan'
 import {
   excludePlanActivity,
   getPlanAdjustFor,
@@ -38,8 +38,11 @@ export default function TodayPage() {
   const adjust = getPlanAdjustFor(adjustStore, key)
   const plan = buildDayPlan(today, mounted ? adjust : undefined)
 
-  const doneCount = plan.slots.filter((s) => isDone(progress, plan.dateKey, s.id)).length + (isDone(progress, plan.dateKey, plan.choice.id) ? 1 : 0)
-  const total = plan.slots.length + 1
+  const doneCount =
+    plan.slots.filter((s) => isDone(progress, plan.dateKey, s.id)).length +
+    (isDone(progress, plan.dateKey, plan.choice.id) ? 1 : 0) +
+    (isDone(progress, plan.dateKey, LITERACY_ID) ? 1 : 0)
+  const total = plan.slots.length + 2
   const pct = Math.round((doneCount / total) * 100)
 
   function onToggle(id: string) {
@@ -66,8 +69,6 @@ export default function TodayPage() {
     )
   }
 
-  const coverage = plan.focusCoverage.slice(0, 6).map((f) => FOCUS_META[f].short)
-
   return (
     <main>
       <div className="date-row">
@@ -82,7 +83,7 @@ export default function TodayPage() {
         <div className="ribbon-top">
           <div>
             <h2>今日时间花环</h2>
-            <div className="ribbon-pills" style={{ marginTop: 10 }}>
+            <div className="ribbon-pills">
               {plan.domainMinutes
                 .filter((d) => d.minutes > 0)
                 .map((d) => (
@@ -112,101 +113,11 @@ export default function TodayPage() {
             ) : null,
           )}
         </div>
-        <div style={{ marginTop: 10, fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>
+        <div className="ribbon-meta">
           已完成 {doneCount}/{total} · 今日主打「{FOCUS_META[plan.featuredFocus].name}」
-          {coverage.length > 0 && <span> · 覆盖 {coverage.join('、')}</span>}
         </div>
         <div className="progress-bar" aria-hidden>
           <i style={{ width: `${pct}%` }} />
-        </div>
-      </section>
-
-      {plan.mission && (
-        <section
-          className="glass page-block"
-          style={{
-            marginBottom: 16,
-            borderColor: 'rgba(255,45,149,0.22)',
-          }}
-        >
-          <h3 style={{ color: 'var(--pink-deep)', display: 'flex', alignItems: 'center', gap: 8 }}>
-            👮 防诱拐演练 · {plan.mission.offsetLabel} {plan.mission.title}
-          </h3>
-          <p>
-            {daysUntilDrill() === 0
-              ? '今天是演习日。'
-              : `距演习还有 ${daysUntilDrill()} 天。`}
-            {plan.mission.brief}
-            {plan.missionActivity ? ` 今日跟练：${plan.missionActivity.title}（约 ${plan.missionActivity.minutes} 分钟）` : ''}
-          </p>
-          <div className="guide-tag">
-            <Link href="/mission/">打开演练任务页 · 背诵原文 + 四日话术</Link>
-          </div>
-        </section>
-      )}
-
-      {plan.braveFocus && (
-        <section
-          className="glass page-block"
-          style={{
-            marginBottom: 16,
-            borderColor: 'rgba(255,45,149,0.3)',
-            background: 'linear-gradient(135deg, rgba(255,255,255,0.72), rgba(255,107,157,0.12))',
-          }}
-        >
-          <h3 style={{ color: 'var(--pink-deep)', display: 'flex', alignItems: 'center', gap: 8 }}>
-            💪 今日勇气练习 · {plan.braveFocus.title}
-          </h3>
-          <p>{plan.braveFocus.hint}</p>
-          <div className="guide-tag">家里先练：说“停” → 走开 → 告诉老师/家长</div>
-        </section>
-      )}
-
-      <section className="glass page-block" aria-label="今日识字与英语">
-        <h3 style={{ color: 'var(--pink-deep)', display: 'flex', alignItems: 'center', gap: 8 }}>
-          📖 今日识字「{literacy.phrase}」 · {literacy.theme.emoji} English
-        </h3>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 10 }}>
-          {literacy.newChars.map((h) => (
-            <div
-              key={h.char}
-              className="glass"
-              style={{
-                padding: '10px 12px',
-                borderRadius: 14,
-                textAlign: 'center',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-              }}
-            >
-              <div style={{ fontSize: 38, lineHeight: 1.15, fontWeight: 700 }}>{h.char}</div>
-              <div style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>
-                {h.py} · {h.word}
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>{h.note}</div>
-              <GlyphEvolution char={h.char} />
-            </div>
-          ))}
-        </div>
-        <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8, fontWeight: 600 }}>
-          昨日复习：{literacy.reviewChars.map((h) => h.char).join('、')}
-          <br />
-          {literacy.cycleNote}
-        </div>
-        <p style={{ marginTop: 10 }}>
-          {literacy.theme.words.map((w) => (
-            <span key={w.en} style={{ marginRight: 12, fontWeight: 700 }}>
-              {w.en} <span style={{ color: 'var(--muted)', fontWeight: 600 }}>{w.cn}</span>
-            </span>
-          ))}
-          <span style={{ display: 'block', marginTop: 4 }}>
-            {literacy.theme.sentence} <span style={{ color: 'var(--muted)' }}>{literacy.theme.sentenceCn}</span>
-          </span>
-        </p>
-        <div className="guide-tag">
-          照读话术：汉字「跟我念——{literacy.phrase}」，一字认 2 分钟就够；每个字点开「猜猜它是哪个字」，
-          看看甲骨文像什么，再看它一路变成今天的写法；英语只玩指认和动作，敢开口比发音准更重要
         </div>
       </section>
 
@@ -221,6 +132,14 @@ export default function TodayPage() {
             key={slot.id}
             slot={slot}
             featuredFocus={plan.featuredFocus}
+            braveHint={slot.id.startsWith('brave-') ? plan.braveFocus?.hint : undefined}
+            missionCue={
+              slot.id.startsWith('mission-')
+                ? daysUntilDrill(today) === 0
+                  ? '今天是演习日 · 打开任务页'
+                  : `距演习还有 ${daysUntilDrill(today)} 天 · 打开任务页`
+                : null
+            }
             done={isDone(progress, plan.dateKey, slot.id)}
             open={openId === slot.id}
             onOpen={() => setOpenId(openId === slot.id ? null : slot.id)}
@@ -229,41 +148,133 @@ export default function TodayPage() {
           />
         ))}
 
-        <article className="glass card">
-          <div className="card-head">
+        <article className={`glass card${openId === LITERACY_ID ? ' open' : ''}${isDone(progress, plan.dateKey, LITERACY_ID) ? ' done' : ''}`}>
+          <div
+            className="card-head"
+            onClick={() => setOpenId(openId === LITERACY_ID ? null : LITERACY_ID)}
+            role="button"
+            tabIndex={0}
+            aria-expanded={openId === LITERACY_ID}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                setOpenId(openId === LITERACY_ID ? null : LITERACY_ID)
+              }
+            }}
+          >
+            <div className="orb-lg" style={{ ['--orb-color' as string]: 'var(--language)' }}>
+              <span>📖</span>
+            </div>
+            <div className="card-body">
+              <h3 className="card-title">睡前识字 · {literacy.phrase}</h3>
+              <div className="card-meta">
+                <span className="chip time-chip">睡前识字</span>
+                <span className="chip" style={{ color: 'var(--language)' }}>
+                  语言 · {LITERACY_MINUTES} 分钟
+                </span>
+              </div>
+              {openId !== LITERACY_ID && (
+                <p className="card-guide literacy-preview">
+                  {literacy.newChars.map((h) => `${h.char} ${h.py}`).join('  ')}
+                </p>
+              )}
+            </div>
+          </div>
+          {openId === LITERACY_ID && (
+            <div className="literacy-open">
+              <div className="literacy-grid">
+                {literacy.newChars.map((h) => (
+                  <div key={h.char} className="literacy-cell">
+                    <div className="literacy-char">{h.char}</div>
+                    <div className="literacy-py">
+                      {h.py} · {h.word}
+                    </div>
+                    <div className="literacy-note">{h.note}</div>
+                    <GlyphEvolution char={h.char} />
+                  </div>
+                ))}
+              </div>
+              <p className="literacy-review">
+                昨日复习：{literacy.reviewChars.map((h) => h.char).join('、')}
+                <br />
+                {literacy.cycleNote}
+              </p>
+              <p className="literacy-en">
+                {literacy.theme.emoji}{' '}
+                {literacy.theme.words.map((w) => (
+                  <span className="literacy-word" key={w.en}>
+                    {w.en} <span>{w.cn}</span>
+                  </span>
+                ))}
+                <span className="literacy-sentence">
+                  {literacy.theme.sentence} <span>{literacy.theme.sentenceCn}</span>
+                </span>
+              </p>
+              <div className="guide-tag">
+                照读：「跟我念——{literacy.phrase}」，一字认 2 分钟就够。点开「猜猜它是哪个字」看字形怎么变。英语只玩指认和动作，敢开口比发音准更重要。
+              </div>
+            </div>
+          )}
+          <div className="card-foot">
+            <div className="card-tip">{openId === LITERACY_ID ? '认一认、指一指就好' : '点标题看今天的字和英语'}</div>
+            <button
+              type="button"
+              className={`check${isDone(progress, plan.dateKey, LITERACY_ID) ? ' on' : ''}`}
+              aria-pressed={isDone(progress, plan.dateKey, LITERACY_ID)}
+              aria-label="识字打卡"
+              onClick={() => onToggle(LITERACY_ID)}
+            >
+              ✓
+            </button>
+          </div>
+        </article>
+
+        <article className={`glass card${openId === plan.choice.id ? ' open' : ''}${isDone(progress, plan.dateKey, plan.choice.id) ? ' done' : ''}`}>
+          <div
+            className="card-head"
+            onClick={() => setOpenId(openId === plan.choice.id ? null : plan.choice.id)}
+            role="button"
+            tabIndex={0}
+            aria-expanded={openId === plan.choice.id}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                setOpenId(openId === plan.choice.id ? null : plan.choice.id)
+              }
+            }}
+          >
             <div className="orb-lg" style={{ ['--orb-color' as string]: 'var(--pink-soft)' }}>
               <span>🫧</span>
             </div>
             <div className="card-body">
               <h3 className="card-title">自选角 · {plan.choice.label}</h3>
               <div className="card-meta">
-                <span className="chip focus">她来决定</span>
+                <span className="chip time-chip">她来决定</span>
                 <span className="chip">约 {plan.choice.minutes} 分钟</span>
               </div>
-              <p className="card-guide">
-                没有“男孩游戏 / 女孩游戏”。运动、搭建、科学、故事、创作、当队长——想试哪个就试哪个。
-                今天可以试：{plan.choice.hint}
-              </p>
-              <ul className="card-steps open-list" style={{ display: 'flex' }}>
-                <li className="coach-setup">
-                  <strong>准备</strong>
-                  自选角 · 约 {plan.choice.minutes} 分钟 · 让她决定方向
-                </li>
-                <li>
-                  <strong>跟练 1</strong>
-                  问：「你今天最想玩哪一种？{plan.choice.hint}」
-                </li>
-                <li>
-                  <strong>跟练 2</strong>
-                  她先选，家长只配合不改主意；过程中问「你发现了什么？」
-                </li>
-                <li>
-                  <strong>不想做时</strong>
-                  缩短到 5 分钟，或改成她点名你配合的游戏。
-                </li>
-              </ul>
+              {openId !== plan.choice.id && <p className="card-guide">今天可以试：{plan.choice.hint}</p>}
             </div>
           </div>
+          {openId === plan.choice.id && (
+            <ul className="card-steps open-list">
+              <li className="coach-setup">
+                <strong>准备</strong>
+                自选角 · 约 {plan.choice.minutes} 分钟 · 让她决定方向。没有“男孩游戏 / 女孩游戏”。
+              </li>
+              <li>
+                <strong>跟练 1</strong>
+                问：「你今天最想玩哪一种？{plan.choice.hint}」
+              </li>
+              <li>
+                <strong>跟练 2</strong>
+                她先选，家长只配合不改主意；过程中问「你发现了什么？」
+              </li>
+              <li>
+                <strong>不想做时</strong>
+                缩短到 5 分钟，或改成她点名你配合的游戏。
+              </li>
+            </ul>
+          )}
           <div className="card-foot">
             <div className="card-tip">选择本身就是成长：练习表达意愿、承担结果。</div>
             <button
@@ -291,6 +302,8 @@ export default function TodayPage() {
 function ActivityCard({
   slot,
   featuredFocus,
+  braveHint,
+  missionCue,
   done,
   open,
   onOpen,
@@ -299,6 +312,8 @@ function ActivityCard({
 }: {
   slot: PlanSlot
   featuredFocus: FocusTag
+  braveHint?: string
+  missionCue?: string | null
   done: boolean
   open: boolean
   onOpen: () => void
@@ -335,9 +350,10 @@ function ActivityCard({
               {meta.name} · {slot.minutes} 分钟
             </span>
             {isFeatured && <span className="chip focus">今日主打</span>}
-            <span className="chip focus">{open ? '收起跟练' : '展开跟练'}</span>
           </div>
-          {!open && coach && <p className="card-guide">准备：{coach.setup}</p>}
+          {!open && (braveHint || coach) && (
+            <p className="card-guide">{braveHint || `准备：${coach?.setup}`}</p>
+          )}
         </div>
       </div>
 
@@ -372,7 +388,13 @@ function ActivityCard({
 
       <div className="card-foot">
         <div className="card-tip">
-          {open ? '照着「跟练」说和做即可' : '点标题展开完整跟练话术'}
+          {missionCue ? (
+            <Link href="/mission/">{missionCue}</Link>
+          ) : open ? (
+            '照着「跟练」说和做即可'
+          ) : (
+            '点标题展开完整跟练话术'
+          )}
         </div>
         <div className="card-actions">
           <button type="button" className="swap-btn" onClick={onSwap} aria-label={`换掉「${slot.title}」`}>

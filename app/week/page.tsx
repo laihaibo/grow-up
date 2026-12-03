@@ -60,6 +60,7 @@ export default function WeekPage() {
           </div>
           <div className="week-titles">
             {d.slots.map((s) => `${s.timeLabel}·${s.title}`).join(' · ')}
+            <div style={{ marginTop: 4 }}>📖 睡前识字</div>
             <div style={{ marginTop: 4, color: 'var(--pink-deep)', fontWeight: 600 }}>🫧 自选：{d.choice.label}</div>
           </div>
         </section>

@@ -51,15 +51,29 @@ console.log('\\n=== 确定性与换一批/换一个 ===')
 const d0 = new Date()
 const p1a = buildDayPlan(d0)
 const p1b = buildDayPlan(d0)
-console.log('同参数两次调用一致:', p1a.slots.map((s) => s.id).join() === p1b.slots.map((s) => s.id).join())
+const same = p1a.slots.map((s) => s.id).join() === p1b.slots.map((s) => s.id).join()
+console.log('同参数两次调用一致:', same)
 const p2 = buildDayPlan(d0, { rerollSeed: 12345 })
 const p2b = buildDayPlan(d0, { rerollSeed: 12345 })
-console.log('换一批两次一致:', p2.slots.map((s) => s.id).join() === p2b.slots.map((s) => s.id).join())
+const rerollSame = p2.slots.map((s) => s.id).join() === p2b.slots.map((s) => s.id).join()
+console.log('换一批两次一致:', rerollSame)
 const p3 = buildDayPlan(d0, { exclude: [p1a.slots[0].id] })
-console.log('换一个生效:', !p3.slots.some((s) => s.id === p1a.slots[0].id))
-console.log('勇敢活动每日恰一个:', plans.every((p) => p.slots.filter((s) => s.id.startsWith('brave-')).length === 1))
-const okSlots = plans.every((p) => (p.isWeekend ? p.slots.length >= 9 && p.plannedMinutes >= 240 : p.slots.length >= 5 && p.plannedMinutes >= 75))
+const swapOk = !p3.slots.some((s) => s.id === p1a.slots[0].id)
+console.log('换一个生效:', swapOk)
+const braveOk = plans.every((p) => p.slots.filter((s) => s.id.startsWith('brave-')).length === 1)
+console.log('勇敢活动每日恰一个:', braveOk)
+const paceRank = { active: 0, flex: 1, calm: 2 }
+const paceOk = plans.every((p) =>
+  p.slots.every((s, i) => i === 0 || paceRank[p.slots[i - 1].pace] <= paceRank[s.pace]),
+)
+console.log('精力顺序 active→flex→calm:', paceOk)
+const okSlots = plans.every((p) =>
+  p.isWeekend
+    ? p.slots.length >= 9 && p.plannedMinutes >= 240
+    : p.slots.length >= 4 && p.plannedMinutes >= 70 && p.plannedMinutes <= 105,
+)
 console.log('档位/分钟达标:', okSlots)
+if (!same || !rerollSame || !swapOk || !braveOk || !paceOk || !okSlots) process.exitCode = 1
 `
 
 writeFileSync(join(tmp, 'verify.mjs'), runner)

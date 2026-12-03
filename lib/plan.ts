@@ -14,7 +14,14 @@ import { missionForDate, type MissionDay } from './mission'
 
 export type ChoicePrompt = (typeof CHOICE_PROMPTS)[number]
 
-export type PlanSlot = Activity & { timeLabel: string }
+export type Pace = 'active' | 'flex' | 'calm'
+
+/** 睡前识字 + 英语指认，固定计入当日分钟 */
+export const LITERACY_MINUTES = 10
+/** 识字卡打卡 id，按日存在 progress 里 */
+export const LITERACY_ID = 'literacy'
+
+export type PlanSlot = Activity & { timeLabel: string; pace: Pace }
 
 /** 当日计划的人工调整：换一批的种子 + 手动换下的活动 */
 export type PlanAdjust = {
@@ -51,11 +58,27 @@ export type DayPlan = {
 
 const WEEK_CN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
-const WEEKDAY_TIMES = ['放学后充电', '晚饭前', '晚饭后', '亲子时光', '睡前安静', '弹性时间']
-const WEEKEND_TIMES = ['清晨唤醒', '上午主场', '上午加时', '午后时光', '午后主场', '傍晚充电', '傍晚加时', '晚间亲子', '睡前安静', '弹性时间']
+/** 时段名按精力组分配，不再按总序号硬贴 */
+const TIME_LABELS: Record<'weekday' | 'weekend', Record<Pace, string[]>> = {
+  weekday: {
+    active: ['放学后动一动'],
+    flex: ['晚饭前', '晚饭后'],
+    calm: ['睡前说一说'],
+  },
+  weekend: {
+    active: ['上午主场', '午后主场', '傍晚充电'],
+    flex: ['上午加时', '午后时光', '晚间亲子'],
+    calm: ['睡前安静', '睡前再说'],
+  },
+}
+
+const PACE_RANK: Record<Pace, number> = { active: 0, flex: 1, calm: 2 }
+
+/** 内容本身是睡前仪式，即使带了 motor 也排到安静段 */
+const CALM_IDS = new Set(['health-bed-yoga', 'mix-night-review', 'en-bath-words', 'health-brush'])
 
 /** 跨天轮换窗口：近 N 天出现过的活动会被降权（线性衰减，避免「每周六都一样」的周回声） */
-const ROTATION_DAYS = 10
+const ROTATION_DAYS = 14
 /** 递推链的固定锚点：从这天起逐日正推，保证「同一天 → 同一份计划」跨会话成立 */
 const HISTORY_ANCHOR = new Date(2026, 0, 1)
 
@@ -114,6 +137,27 @@ function dayNumber(d: Date) {
   return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000)
 }
 
+/** 活动适合放在一天的哪一段。不改活动数据，只按 id / focus / 时长推断。 */
+export function paceOf(a: Pick<Activity, 'id' | 'focus' | 'minutes' | 'weekendBoost'>): Pace {
+  if (a.id.startsWith('mission-')) return 'flex'
+  if (CALM_IDS.has(a.id) || a.id.startsWith('brave-')) return 'calm'
+  if (a.focus.includes('motor') || (a.weekendBoost && a.minutes >= 30)) return 'active'
+  if (a.focus.some((f) => f === 'read' || f === 'listen' || f === 'music' || f === 'draw')) return 'calm'
+  return 'flex'
+}
+
+function assignSlots(picked: Activity[], weekend: boolean): PlanSlot[] {
+  const counts: Record<Pace, number> = { active: 0, flex: 0, calm: 0 }
+  const book = weekend ? TIME_LABELS.weekend : TIME_LABELS.weekday
+  return picked.map((a) => {
+    const pace = paceOf(a)
+    const labels = book[pace]
+    const timeLabel = labels[Math.min(counts[pace], labels.length - 1)]
+    counts[pace] += 1
+    return { ...a, timeLabel, pace }
+  })
+}
+
 /** Deterministic daily plan grounded in age + weekday budget + priority bias */
 const BRAVE_POOL = ALL_ACTIVITIES.filter((a) => a.id.startsWith('brave-'))
 
@@ -167,22 +211,24 @@ function computeSelection(date: Date, adjust: PlanAdjust | undefined, recent: Ma
     else if (a.focus.some((f) => PRIORITY_FOCUS.includes(f))) s += 0.2
     // 勇敢槽位单独保证，其余位置少排同类
     if (a.id.startsWith('brave-')) s -= 0.3
+    // 工作日只留一段跑跳，第二条 active 重罚
+    if (!weekend && paceOf(a) === 'active' && picked.some((p) => paceOf(p) === 'active')) s -= 2.5
     const newFocus = a.focus.filter((f) => !focusHit.has(f))
     s += newFocus.length * 0.25
     s -= picked.filter((p) => p.domain === a.domain).length * 0.3
-    // 跨天轮换：近 10 天出现过的活动线性降权（昨天 -3.3 → 10 天前 -0.33）
+    // 跨天轮换：近 14 天出现过的活动线性降权（昨天 -3.3 → 窗口尽头接近 0）
     const ago = recent.get(a.id)
     if (ago !== undefined && ago <= ROTATION_DAYS) s -= 3.3 * (1 - (ago - 1) / ROTATION_DAYS)
     return s
   }
 
-  const targetSlots = weekend ? 9 : 6
-  const softMin = weekend ? 260 : 80
-  const softMax = weekend ? 320 : 100
+  // 工作日 4 档（含勇敢）；演练日允许多 1 档。分钟留给识字和自选角。
+  const targetSlots = weekend ? 9 : missionDay ? 5 : 4
+  const softMin = weekend ? 230 : 48
+  const softMax = weekend ? 270 : 62
 
   const domains: Domain[] = ['health', 'language', 'social', 'science', 'art']
-  const domainOrder = shuffle(domains, rnd)
-  const mustDomains = weekend ? domains : domainOrder.slice(0, 4)
+  const mustDomains = weekend ? shuffle(domains, rnd) : []
 
   // 每日必有一个勇敢表达活动：挑近期最少练的那条
   const braveSeed = BRAVE_POOL.filter((a) => !used.has(a.id) && !excluded.has(a.id))
@@ -199,7 +245,28 @@ function computeSelection(date: Date, adjust: PlanAdjust | undefined, recent: Ma
     if (mAct && !used.has(mAct.id)) take(mAct)
   }
 
-  // 每个必选领域各取一条
+  // 工作日先锁一条跑跳，再锁一条当日主打（若还没有）
+  if (!weekend) {
+    const activePick = pool
+      .filter((a) => !used.has(a.id) && notBrave(a) && !a.id.startsWith('mission-') && paceOf(a) === 'active')
+      .map((a) => ({ a, s: score(a) }))
+      .sort((x, y) => y.s - x.s)[0]?.a
+    if (activePick) take(activePick)
+  }
+
+  if (!weekend && !focusHit.has(featured)) {
+    const featuredPool = pool.filter(
+      (a) => !used.has(a.id) && notBrave(a) && !a.id.startsWith('mission-') && a.focus.includes(featured),
+    )
+    const hasActive = picked.some((p) => paceOf(p) === 'active')
+    const preferred = hasActive ? featuredPool.filter((a) => paceOf(a) !== 'active') : featuredPool
+    const feat = (preferred.length ? preferred : featuredPool)
+      .map((a) => ({ a, s: score(a) }))
+      .sort((x, y) => y.s - x.s)[0]?.a
+    if (feat) take(feat)
+  }
+
+  // 周末五个领域各取一条；工作日不再每天占满四个领域
   for (const domain of mustDomains) {
     const pick = pool
       .filter((a) => a.domain === domain && !used.has(a.id) && notBrave(a))
@@ -208,43 +275,110 @@ function computeSelection(date: Date, adjust: PlanAdjust | undefined, recent: Ma
     if (pick) take(pick)
   }
 
-  // 填充：既要凑够档位数，也要尽量贴近时间预算（softMin / softMax 都真实生效）
+  // 填充：工作日停在档位上限；周末再补到时间下限，但不超过 softMax
   let total = picked.reduce((s, a) => s + a.minutes, 0)
+  const slotCap = weekend ? 12 : targetSlots
   let guard = 80
   while (guard-- > 0) {
     const needSlots = picked.length < targetSlots
-    const needMinutes = total < softMin
+    const needMinutes = weekend && total < softMin && picked.length < slotCap
     if (!needSlots && !needMinutes) break
     const pick = pool
-      .filter((a) => !used.has(a.id) && total + a.minutes <= softMax && notBrave(a))
+      .filter((a) => {
+        if (!weekend && paceOf(a) === 'active' && picked.some((p) => paceOf(p) === 'active')) return false
+        return !used.has(a.id) && total + a.minutes <= softMax && notBrave(a) && !a.id.startsWith('mission-')
+      })
       .map((a) => ({ a, s: score(a) }))
       .sort((x, y) => y.s - x.s)[0]?.a
-    if (pick) {
-      take(pick)
-      total += pick.minutes
+    if (!pick) break
+    take(pick)
+    total += pick.minutes
+  }
+
+  function recomputeTotal() {
+    total = picked.reduce((s, a) => s + a.minutes, 0)
+  }
+
+  function swapAt(idx: number, next: Activity) {
+    used.delete(picked[idx].id)
+    picked[idx] = next
+    used.add(next.id)
+    recomputeTotal()
+  }
+
+  function onlyOfKind(victim: Activity, kind: 'active' | 'featured') {
+    if (weekend) return false
+    if (kind === 'active') {
+      return paceOf(victim) === 'active' && picked.filter((p) => paceOf(p) === 'active').length === 1
+    }
+    return victim.focus.includes(featured) && picked.filter((p) => p.focus.includes(featured)).length === 1
+  }
+
+  function canSwap(victim: Activity, a: Activity, longer: boolean) {
+    if (used.has(a.id) || !notBrave(a) || a.id.startsWith('mission-')) return false
+    if (longer ? a.minutes <= victim.minutes : a.minutes >= victim.minutes) return false
+    if (total - victim.minutes + a.minutes > softMax) return false
+    if (onlyOfKind(victim, 'active') && paceOf(a) !== 'active') return false
+    if (!weekend && paceOf(a) === 'active' && paceOf(victim) !== 'active' && picked.some((p) => paceOf(p) === 'active')) return false
+    if (onlyOfKind(victim, 'featured') && !a.focus.includes(featured)) return false
+    return true
+  }
+
+  function ranked(longest: boolean) {
+    return picked
+      .map((a, i) => ({ a, i }))
+      .filter(({ a }) => !a.id.startsWith('brave-') && !a.id.startsWith('mission-'))
+      .sort((x, y) => (longest ? y.a.minutes - x.a.minutes : x.a.minutes - y.a.minutes))
+  }
+
+  // 超出活动分钟上限时，把较长的一条换成更短、仍塞得下的。唯一的跑跳和主打不被换丢。
+  let shrink = 16
+  while (total > softMax && shrink-- > 0) {
+    let swapped = false
+    for (const { a: victim, i: idx } of ranked(true)) {
+      const replacement = pool.filter((a) => canSwap(victim, a, false)).sort((x, y) => y.minutes - x.minutes)[0]
+      if (!replacement) continue
+      swapAt(idx, replacement)
+      swapped = true
+      break
+    }
+    if (swapped) continue
+    const extra = ranked(true).find(({ a }) => !onlyOfKind(a, 'active') && !onlyOfKind(a, 'featured'))
+    if (extra && picked.length > targetSlots) {
+      used.delete(extra.a.id)
+      picked.splice(extra.i, 1)
+      recomputeTotal()
       continue
     }
-    // 放宽：挑还能塞下的最短活动
-    const fallback = pool
-      .filter((a) => !used.has(a.id) && total + a.minutes <= softMax + 25 && notBrave(a))
-      .sort((x, y) => x.minutes - y.minutes)[0]
-    if (!fallback) break
-    take(fallback)
-    total += fallback.minutes
+    break
   }
 
-  // 兜底修剪：超出预算太多时先砍最长的一条（勇敢/演练活动不动）
-  while (total > minutesBudget(date) + (weekend ? 40 : 15) && picked.length > 3) {
-    const idx = picked
-      .map((a, i) => ({ a, i }))
-      .filter(({ a }) => a.minutes > 10 && !a.id.startsWith('brave-') && !a.id.startsWith('mission-'))
-      .sort((x, y) => y.a.minutes - x.a.minutes)[0]?.i
-    if (idx === undefined) break
-    total -= picked[idx].minutes
-    picked.splice(idx, 1)
+  // 档位够了但仍偏短：把较短的一条换成更长、不超过上限的
+  {
+    let grow = weekend ? 16 : 12
+    while (total < softMin && grow-- > 0) {
+      let swapped = false
+      for (const { a: victim, i: idx } of ranked(false)) {
+        const replacement = pool
+          .filter((a) => canSwap(victim, a, true) && (recent.get(a.id) ?? 99) > 1)
+          .sort((x, y) => {
+            const xSeen = recent.has(x.id) ? 1 : 0
+            const ySeen = recent.has(y.id) ? 1 : 0
+            if (xSeen !== ySeen) return xSeen - ySeen
+            return y.minutes - x.minutes
+          })[0]
+        if (!replacement) continue
+        swapAt(idx, replacement)
+        swapped = true
+        break
+      }
+      if (!swapped) break
+    }
   }
 
-  return { picked, total, focusHit }
+  const coverage = new Set<FocusTag>()
+  for (const a of picked) a.focus.forEach((f) => coverage.add(f))
+  return { picked, total, focusHit: coverage }
 }
 
 // —— 正典计划链 + 会话级缓存 ——
@@ -286,7 +420,7 @@ function ensurePicksUpTo(date: Date) {
   }
 }
 
-/** date 当天看到的「近 7 天使用记录」（来自前几天的正典计划） */
+/** date 当天看到的近 ROTATION_DAYS 天使用记录（来自前几天的正典计划） */
 function recentFor(date: Date): Map<string, number> {
   const recent = new Map<string, number>()
   for (let i = 1; i <= ROTATION_DAYS; i++) {
@@ -322,28 +456,24 @@ export function buildDayPlan(now = new Date(), adjust?: PlanAdjust): DayPlan {
   const budget = minutesBudget(now)
   const age = ageInfo(now)
 
-  // 跨天轮换：今天看到的近 7 天记录 = 前几天正典计划的真实结果
+  // 跨天轮换：今天看到的近期记录 = 前几天正典计划的真实结果
   ensurePicksUpTo(now)
   const recent = recentFor(now)
 
   const sel = computeSelection(now, adjust, recent)
   const missionDay = missionForDate(now)
   const featured = PRIORITY_FOCUS[dayNumber(now) % PRIORITY_FOCUS.length]
+  const choiceRnd = seedFromDate(`${key}#choice`)
+  const choice = CHOICE_PROMPTS[Math.floor(choiceRnd() * CHOICE_PROMPTS.length)]
 
-  // 展示顺序：演练/勇敢打头 → 主打焦点优先 →（工作日短任务在前 / 周末长活动在前）
+  // 展示顺序：跑跳 → 动手/主打 → 安静说话。同组内周末长活动在前，工作日短活动在前。
   sel.picked.sort((a, b) => {
-    const ab = a.id.startsWith('mission-') ? 2 : a.id.startsWith('brave-') ? 1 : 0
-    const bb = b.id.startsWith('mission-') ? 2 : b.id.startsWith('brave-') ? 1 : 0
-    if (ab !== bb) return bb - ab
-    if (weekend) return (b.weekendBoost ? 1 : 0) - (a.weekendBoost ? 1 : 0) || b.minutes - a.minutes
-    const ap = a.focus.includes(featured) ? 1 : 0
-    const bp = b.focus.includes(featured) ? 1 : 0
-    if (ap !== bp) return bp - ap
-    return a.minutes - b.minutes
+    const byPace = PACE_RANK[paceOf(a)] - PACE_RANK[paceOf(b)]
+    if (byPace !== 0) return byPace
+    return weekend ? b.minutes - a.minutes : a.minutes - b.minutes
   })
 
-  const times = weekend ? WEEKEND_TIMES : WEEKDAY_TIMES
-  const slots: PlanSlot[] = sel.picked.map((a, i) => ({ ...a, timeLabel: times[i] || '弹性时间' }))
+  const slots = assignSlots(sel.picked, weekend)
 
   const domainMinutes = (['health', 'language', 'social', 'science', 'art'] as Domain[]).map((domain) => {
     const minutes = slots.filter((p) => p.domain === domain).reduce((s, a) => s + a.minutes, 0)
@@ -355,10 +485,13 @@ export function buildDayPlan(now = new Date(), adjust?: PlanAdjust): DayPlan {
       minutes,
     }
   })
+  const languageRow = domainMinutes.find((d) => d.domain === 'language')
+  if (languageRow) languageRow.minutes += LITERACY_MINUTES
+  const choiceRow = domainMinutes.find((d) => d.domain === choice.domain)
+  if (choiceRow) choiceRow.minutes += choice.minutes
 
   const brave = slots.find((a) => a.id.startsWith('brave-'))
   const missionSlot = missionDay ? slots.find((a) => a.id === missionDay.activityId) || null : null
-  const choiceRnd = seedFromDate(`${key}#choice`)
 
   const plan: DayPlan = {
     dateKey: key,
@@ -366,7 +499,7 @@ export function buildDayPlan(now = new Date(), adjust?: PlanAdjust): DayPlan {
     weekdayLabel: WEEK_CN[now.getDay()],
     isWeekend: weekend,
     budgetMinutes: budget,
-    plannedMinutes: sel.total,
+    plannedMinutes: sel.total + LITERACY_MINUTES + choice.minutes,
     slots,
     domainMinutes,
     ageMonths: age.months,
@@ -375,7 +508,7 @@ export function buildDayPlan(now = new Date(), adjust?: PlanAdjust): DayPlan {
     displayAge: age.displayAge,
     focusCoverage: Array.from(sel.focusHit),
     featuredFocus: featured,
-    choice: CHOICE_PROMPTS[Math.floor(choiceRnd() * CHOICE_PROMPTS.length)],
+    choice,
     braveFocus: brave
       ? { title: brave.title, hint: BRAVE_HINTS[brave.id] || BRAVE_HINTS._default }
       : {

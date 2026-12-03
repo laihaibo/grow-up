@@ -204,15 +204,16 @@ button {
 
 /* Time ribbon hero */
 .ribbon {
-  padding: 18px;
-  margin-bottom: 16px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
 }
 
 .ribbon-top {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  margin-bottom: 14px;
+  gap: 12px;
+  margin-bottom: 10px;
 }
 
 .ribbon-top h2 {
@@ -226,19 +227,30 @@ button {
   font-size: 20px;
   font-weight: 700;
   color: var(--pink);
+  white-space: nowrap;
+  flex-shrink: 0;
+  text-align: right;
 }
 
 .ribbon-pills {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.ribbon-meta {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
 }
 
 .pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 12px;
+  padding: 6px 10px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.9);
@@ -303,7 +315,7 @@ button {
 }
 
 .card {
-  padding: 16px;
+  padding: 14px 14px 12px;
   text-align: left;
   width: 100%;
   display: block;
@@ -376,11 +388,21 @@ button {
   border-color: rgba(255, 45, 149, 0.18);
 }
 
+.chip.time-chip {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.92);
+  font-weight: 700;
+}
+
 .card-guide {
   margin: 0;
   font-size: 13px;
   line-height: 1.5;
   color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .card-steps,
@@ -429,7 +451,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 12px;
+  margin-top: 8px;
   gap: 10px;
 }
 
@@ -438,6 +460,11 @@ button {
   color: var(--pink-deep);
   flex: 1;
   line-height: 1.4;
+}
+
+.card-tip a {
+  color: var(--pink-deep);
+  font-weight: 700;
 }
 
 .check {
@@ -711,7 +738,7 @@ a.guide-tag {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 38px;
+  min-height: 44px;
   padding: 8px 14px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.72);
@@ -736,7 +763,7 @@ a.guide-tag {
 .swap-btn {
   display: inline-flex;
   align-items: center;
-  min-height: 38px;
+  min-height: 44px;
   padding: 6px 12px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.6);
@@ -766,17 +793,17 @@ a.guide-tag {
 /* —— 页脚入口链接 —— */
 .foot-links {
   display: flex;
+  flex-direction: column;
   gap: 10px;
   margin: 16px 0 4px;
 }
 
 .foot-links a {
-  flex: 1;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   min-height: 46px;
-  padding: 10px 12px;
+  padding: 10px 14px;
   border-radius: var(--radius-md);
   background: rgba(255, 255, 255, 0.6);
   border: 1px solid rgba(255, 255, 255, 0.82);
@@ -786,6 +813,72 @@ a.guide-tag {
 }
 
 /* —— 挂载前加载态 —— */
+.literacy-open {
+  margin-top: 10px;
+}
+
+.literacy-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.literacy-cell {
+  padding: 8px 10px;
+  border-radius: 14px;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.literacy-char {
+  font-size: 32px;
+  line-height: 1.15;
+  font-weight: 700;
+}
+
+.literacy-py,
+.literacy-note,
+.literacy-review {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.literacy-note {
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.literacy-review {
+  margin: 8px 0 0;
+  line-height: 1.5;
+}
+
+.literacy-en {
+  margin: 10px 0 0;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.literacy-word {
+  margin-right: 10px;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.literacy-word span,
+.literacy-sentence span {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.literacy-sentence {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink);
+  font-weight: 700;
+}
+
 .page-loading {
   min-height: 50vh;
   display: grid;
