@@ -18,3 +18,7 @@ _*.log
 .logo-preview-*
 .og-src.svg
 tsconfig.tsbuildinfo
+
+
+.mimosa
+.zcode
