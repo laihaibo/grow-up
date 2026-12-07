@@ -13,15 +13,38 @@ export type EnglishTheme = {
   sentenceCn: string
 }
 
+export type ReviewGroup = {
+  /** 距今几天学过（艾宾浩斯间隔） */
+  offset: 1 | 2 | 4 | 7
+  /** 来源标签，如「昨天学的」 */
+  label: string
+  /** 该组四字句 */
+  phrase: string
+  chars: QzwItem[]
+}
+
+export type EnReview = {
+  /** 来源标签，如「1 天前主题」 */
+  label: string
+  theme: EnglishTheme
+}
+
 export type LiteracyDay = {
   /** 今日千字文四字句，如「天地玄黄」 */
   phrase: string
+  /** 今日组序号（1-based，1..250） */
+  groupNo: number
   /** 今日新字（4 个，千字文原文顺序） */
   newChars: QzwItem[]
-  /** 昨日复习（前一四字句的 4 个字） */
-  reviewChars: QzwItem[]
+  /** 艾宾浩斯复习组（+1/+2/+4/+7 天前的四字句） */
+  reviewGroups: ReviewGroup[]
+  /** 千字文上一句 / 下一句（带读用，组序回绕） */
+  prevPhrase: string
+  nextPhrase: string
   /** 今日英语主题（3 词 + 1 句） */
   theme: EnglishTheme
+  /** 英语复习主题（+1/+4 天前，各 3 词） */
+  enReview: EnReview[]
   /** 轮换进度提示 */
   cycleNote: string
 }
@@ -56,18 +79,42 @@ function charsAtGroup(dayNo: number): QzwItem[] {
   return QIANZIWEN.slice(g * 4, g * 4 + 4)
 }
 
+/** 艾宾浩斯复习间隔（天）：每组新字在这些节点各复习一次 */
+export const REVIEW_OFFSETS = [1, 2, 4, 7] as const
+
+const REVIEW_LABELS: Record<(typeof REVIEW_OFFSETS)[number], string> = {
+  1: '昨天学的',
+  2: '2 天前学的',
+  4: '4 天前学的',
+  7: '一周前学的',
+}
+
+function themeAtDay(dayNo: number): EnglishTheme {
+  return ENGLISH_THEMES[((dayNo % ENGLISH_THEMES.length) + ENGLISH_THEMES.length) % ENGLISH_THEMES.length]
+}
+
 /** 当日识字 + 英语内容：纯函数，只依赖日期 */
 export function literacyForDate(d: Date): LiteracyDay {
   const dayNo = dayNumber(d)
-  const theme = ENGLISH_THEMES[((dayNo % ENGLISH_THEMES.length) + ENGLISH_THEMES.length) % ENGLISH_THEMES.length]
+  const theme = themeAtDay(dayNo)
   const g = ((dayNo % QZW_GROUPS) + QZW_GROUPS) % QZW_GROUPS
   const newChars = charsAtGroup(dayNo)
-  const reviewChars = charsAtGroup(dayNo - 1)
+  const reviewGroups: ReviewGroup[] = REVIEW_OFFSETS.map((off) => {
+    const chars = charsAtGroup(dayNo - off)
+    return { offset: off, label: REVIEW_LABELS[off], phrase: chars.map((c) => c.char).join(''), chars }
+  })
   return {
     phrase: newChars.map((c) => c.char).join(''),
+    groupNo: g + 1,
     newChars,
-    reviewChars,
+    reviewGroups,
+    prevPhrase: charsAtGroup(dayNo - 1).map((c) => c.char).join(''),
+    nextPhrase: charsAtGroup(dayNo + 1).map((c) => c.char).join(''),
     theme,
+    enReview: [
+      { label: '1 天前主题', theme: themeAtDay(dayNo - 1) },
+      { label: '4 天前主题', theme: themeAtDay(dayNo - 4) },
+    ],
     cycleNote: `千字文第 ${g + 1}/${QZW_GROUPS} 天 · 英语第 ${((dayNo % ENGLISH_THEMES.length) + ENGLISH_THEMES.length) % ENGLISH_THEMES.length + 1}/${ENGLISH_THEMES.length} 天`,
   }
 }

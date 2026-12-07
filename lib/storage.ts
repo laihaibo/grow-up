@@ -123,3 +123,50 @@ export function toggleStoryTold(storyId: string, dateKey: string): StoryToldStor
 export function isStoryTold(store: StoryToldStore, storyId: string) {
   return (store[storyId] || []).length > 0
 }
+
+// —— 识字（千字文）打卡：新字认识 / 复习做过 ——
+
+export type LiteracyMarks = {
+  newDone?: boolean
+  reviewDone?: boolean
+}
+
+/** dateKey -> 当日识字打卡标记 */
+export type LiteracyStore = Record<string, LiteracyMarks>
+
+const LITERACY_KEY = 'grow-up-literacy-v1'
+
+export function loadLiteracy(): LiteracyStore {
+  if (typeof window === 'undefined') return {}
+  try {
+    const raw = window.localStorage.getItem(LITERACY_KEY)
+    return raw ? (JSON.parse(raw) as LiteracyStore) : {}
+  } catch {
+    return {}
+  }
+}
+
+export function saveLiteracy(store: LiteracyStore) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(LITERACY_KEY, JSON.stringify(store))
+  } catch {
+    // 存储满/隐私模式时静默失败
+  }
+}
+
+export function toggleLiteracyNew(dateKey: string): LiteracyStore {
+  const store = loadLiteracy()
+  const cur = store[dateKey] || {}
+  store[dateKey] = { ...cur, newDone: !cur.newDone }
+  saveLiteracy(store)
+  return store
+}
+
+export function toggleLiteracyReview(dateKey: string): LiteracyStore {
+  const store = loadLiteracy()
+  const cur = store[dateKey] || {}
+  store[dateKey] = { ...cur, reviewDone: !cur.reviewDone }
+  saveLiteracy(store)
+  return store
+}

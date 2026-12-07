@@ -8,15 +8,20 @@ import {
   excludePlanActivity,
   getPlanAdjustFor,
   isDone,
+  loadLiteracy,
   loadPlanAdjust,
   loadProgress,
   rerollPlan,
   toggleActivity,
+  toggleLiteracyNew,
+  toggleLiteracyReview,
+  type LiteracyStore,
   type PlanAdjustStore,
   type ProgressStore,
 } from '@/lib/storage'
 import { daysUntilDrill } from '@/lib/mission'
 import { literacyForDate } from '@/lib/literacy'
+import { habitRemindersForDate } from '@/lib/habits'
 import GlyphEvolution from '@/app/components/GlyphEvolution'
 
 export default function TodayPage() {
@@ -24,14 +29,18 @@ export default function TodayPage() {
   const [mounted, setMounted] = useState(false)
   const [progress, setProgress] = useState<ProgressStore>({})
   const [adjustStore, setAdjustStore] = useState<PlanAdjustStore>({})
+  const [litStore, setLitStore] = useState<LiteracyStore>({})
   const [openId, setOpenId] = useState<string | null>(null)
 
   const key = dateKey(today)
   const literacy = literacyForDate(today)
+  const habitReminders = habitRemindersForDate(today)
+  const litMarks = litStore[key] || {}
 
   useEffect(() => {
     setProgress(loadProgress())
     setAdjustStore(loadPlanAdjust())
+    setLitStore(loadLiteracy())
     setMounted(true)
   }, [])
 
@@ -194,24 +203,81 @@ export default function TodayPage() {
                   </div>
                 ))}
               </div>
-              <p className="literacy-review">
-                昨日复习：{literacy.reviewChars.map((h) => h.char).join('、')}
-                <br />
-                {literacy.cycleNote}
+              <p className="literacy-chain">
+                上一句「{literacy.prevPhrase}」 → 今日「{literacy.phrase}」 → 下一句「{literacy.nextPhrase}」
               </p>
-              <p className="literacy-en">
-                {literacy.theme.emoji}{' '}
-                {literacy.theme.words.map((w) => (
-                  <span className="literacy-word" key={w.en}>
-                    {w.en} <span>{w.cn}</span>
-                  </span>
+              <div className="literacy-review-block">
+                <div className="literacy-review-head">
+                  <strong>今日复习 · 艾宾浩斯</strong>
+                  <span>按遗忘曲线回看，每组快速指认 30 秒就好</span>
+                </div>
+                {literacy.reviewGroups.map((g) => (
+                  <div key={g.offset} className="literacy-review-group">
+                    <div className="literacy-review-label">
+                      {g.label} ·「{g.phrase}」
+                    </div>
+                    <div className="literacy-review-grid">
+                      {g.chars.map((h) => (
+                        <div key={`${g.offset}-${h.char}`} className="literacy-review-cell">
+                          <div className="literacy-review-char">{h.char}</div>
+                          <div className="literacy-review-py">{h.py}</div>
+                          <GlyphEvolution char={h.char} />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 ))}
-                <span className="literacy-sentence">
-                  {literacy.theme.sentence} <span>{literacy.theme.sentenceCn}</span>
-                </span>
-              </p>
+                <p className="literacy-cycle">{literacy.cycleNote}</p>
+              </div>
+              <div className="literacy-en">
+                <p className="literacy-en-row">
+                  {literacy.theme.emoji}{' '}
+                  {literacy.theme.words.map((w) => (
+                    <span className="literacy-word" key={w.en}>
+                      {w.en} <span>{w.cn}</span>
+                    </span>
+                  ))}
+                  <span className="literacy-sentence">
+                    {literacy.theme.sentence} <span>{literacy.theme.sentenceCn}</span>
+                  </span>
+                </p>
+                <p className="literacy-en-review">
+                  <span className="literacy-en-review-tag">🔄 英语复习</span>
+                  {literacy.enReview.map((r) => (
+                    <span className="literacy-en-review-group" key={r.label}>
+                      <em>
+                        {r.label} {r.theme.emoji}
+                      </em>
+                      {r.theme.words.map((w) => (
+                        <span className="literacy-word" key={`${r.label}-${w.en}`}>
+                          {w.en} <span>{w.cn}</span>
+                        </span>
+                      ))}
+                    </span>
+                  ))}
+                </p>
+              </div>
+              <div className="literacy-marks">
+                <button
+                  type="button"
+                  className={`literacy-mark${litMarks.newDone ? ' on' : ''}`}
+                  aria-pressed={!!litMarks.newDone}
+                  onClick={() => setLitStore(toggleLiteracyNew(plan.dateKey))}
+                >
+                  {litMarks.newDone ? '✓ 新字认识了' : '新字认识了'}
+                </button>
+                <button
+                  type="button"
+                  className={`literacy-mark${litMarks.reviewDone ? ' on' : ''}`}
+                  aria-pressed={!!litMarks.reviewDone}
+                  onClick={() => setLitStore(toggleLiteracyReview(plan.dateKey))}
+                >
+                  {litMarks.reviewDone ? '✓ 复习做过了' : '复习做过了'}
+                </button>
+              </div>
               <div className="guide-tag">
-                照读：「跟我念——{literacy.phrase}」，一字认 2 分钟就够。点开「猜猜它是哪个字」看字形怎么变。英语只玩指认和动作，敢开口比发音准更重要。
+                照读：「跟我念——{literacy.phrase}」，新字一字认 2 分钟；复习每组 30 秒快速指认就好。
+                点开「猜猜它是哪个字」看字形怎么变。英语复习只指认 6 个旧词，敢开口比发音准更重要。
               </div>
             </div>
           )}
@@ -289,6 +355,12 @@ export default function TodayPage() {
           </div>
         </article>
       </div>
+
+      {habitReminders.map((r) => (
+        <Link key={r.page} href={r.page} className="guide-tag habit-reminder">
+          {r.emoji} {r.label}
+        </Link>
+      ))}
 
       <div className="foot-links">
         <Link href="/mission/">🚨 防诱拐演练任务页 · 随时可回看</Link>

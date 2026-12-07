@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { glyphFor } from '@/lib/glyphs'
 
 /** 单个字形阶段的 SVG（viewBox 0 0 100 100，线条示意） */
-function GlyphSvg({ d, label, size = 64 }: { d: string; label: string; size?: number }) {
+function GlyphSvg({ d, label, size = 76 }: { d: string; label: string; size?: number }) {
   return (
     <svg viewBox="0 0 100 100" width={size} height={size} role="img" aria-label={label}>
       <path
@@ -59,7 +59,7 @@ export default function GlyphEvolution({ char }: { char: string }) {
         <span style={{ color: 'var(--pink-deep)', fontSize: 11, fontWeight: 700 }}>🔍 猜猜它是哪个字？</span>
         {glyph.oracle && (
           <span style={{ color: 'var(--pink-deep)' }}>
-            <GlyphSvg d={glyph.oracle} label={`「${char}」的甲骨文字形（示意）`} size={56} />
+            <GlyphSvg d={glyph.oracle} label={`「${char}」的甲骨文字形（示意）`} size={64} />
           </span>
         )}
         <span style={{ fontSize: 10, color: 'var(--muted)' }}>点一下揭晓 ↓</span>
@@ -87,7 +87,7 @@ export default function GlyphEvolution({ char }: { char: string }) {
             {i > 0 && <span style={{ color: 'var(--muted)', fontSize: 12 }}>→</span>}
             <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, color: 'var(--pink-deep)' }}>
               {s.d ? <GlyphSvg d={s.d} label={`「${char}」的${s.label}字形（示意）`} /> : null}
-              {s.text ? <span style={{ fontSize: 30, fontWeight: 700, lineHeight: 1.1 }}>{s.text}</span> : null}
+              {s.text ? <span style={{ fontSize: 40, fontWeight: 700, lineHeight: 1.15 }}>{s.text}</span> : null}
               <span style={{ fontSize: 9, color: 'var(--muted)' }}>{s.label}</span>
             </span>
           </span>

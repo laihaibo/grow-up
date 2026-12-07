@@ -19,6 +19,9 @@ for (const f of readdirSync(join(root, 'lib')).filter((f) => f.endsWith('.ts')))
 const runner = `
 import { buildDayPlan } from './lib/plan.ts'
 import { ALL_ACTIVITIES } from './lib/activities.ts'
+import { QIANZIWEN } from './lib/qianziwen.ts'
+import { QZW_GROUPS, literacyForDate } from './lib/literacy.ts'
+import { HABIT_ANCHOR_DAY_NO, habitRemindersForDate } from './lib/habits.ts'
 
 const fmt = (d) => \`\${d.getMonth() + 1}/\${d.getDate()}\`
 const start = new Date()
@@ -73,7 +76,64 @@ const okSlots = plans.every((p) =>
     : p.slots.length >= 4 && p.plannedMinutes >= 70 && p.plannedMinutes <= 105,
 )
 console.log('档位/分钟达标:', okSlots)
-if (!same || !rerollSame || !swapOk || !braveOk || !paceOk || !okSlots) process.exitCode = 1
+
+console.log('\\n=== 识字（千字文）艾宾浩斯复习 ===')
+const litOk = { det: true, offsets: true, chars: true, phrases: true, wrap: true, count: true }
+// 数据量：1000 字 / 250 组
+litOk.count = QIANZIWEN.length === 1000 && QZW_GROUPS === 250
+// 确定性：同日期两次一致
+const la = literacyForDate(d0)
+const lb = literacyForDate(d0)
+litOk.det = JSON.stringify(la) === JSON.stringify(lb)
+// 复习组：offset 恰为 [1,2,4,7]，chars 与 QIANZIWEN 切片一致
+litOk.offsets = JSON.stringify(la.reviewGroups.map((g) => g.offset)) === JSON.stringify([1, 2, 4, 7])
+litOk.chars = la.reviewGroups.every((g) => {
+  const dayNo = Math.floor(Date.UTC(d0.getFullYear(), d0.getMonth(), d0.getDate()) / 86400000)
+  const src = QIANZIWEN.slice((((dayNo - g.offset) % QZW_GROUPS) + QZW_GROUPS) % QZW_GROUPS * 4, (((dayNo - g.offset) % QZW_GROUPS) + QZW_GROUPS) % QZW_GROUPS * 4 + 4)
+  return g.chars.length === 4 && g.chars.every((c, i) => c.char === src[i].char)
+})
+// 上下句：prev/next 与相邻组一致
+litOk.phrases =
+  la.prevPhrase === la.reviewGroups.find((g) => g.offset === 1)?.phrase &&
+  la.nextPhrase === literacyForDate(new Date(d0.getTime() + 86400000)).phrase
+// 边界回绕：小 dayNo（含负数回卷）不崩溃且组序正确
+const early = literacyForDate(new Date(Date.UTC(2019, 0, 1)))
+litOk.wrap =
+  early.newChars.length === 4 &&
+  early.reviewGroups.every((g) => g.chars.length === 4) &&
+  typeof early.prevPhrase === 'string' && typeof early.nextPhrase === 'string'
+console.log('1000字/250组:', litOk.count)
+console.log('同日期两次一致:', litOk.det)
+console.log('复习间隔恰为 +1/+2/+4/+7:', litOk.offsets)
+console.log('复习组字与千字文切片一致:', litOk.chars)
+console.log('上下句衔接正确:', litOk.phrases)
+console.log('小日期回绕不崩溃:', litOk.wrap)
+
+console.log('\\n=== 习惯回看提醒 ===')
+const habitOk = { det: true, pattern: true }
+const h1 = habitRemindersForDate(d0)
+const h2 = habitRemindersForDate(d0)
+habitOk.det = JSON.stringify(h1) === JSON.stringify(h2)
+// 锚点后第 1 天应是护膝第 1 轮第 1 次；第 8 天应是护鼻；无提醒日为空
+const d1 = new Date(Date.UTC(2026, 0, 2))
+const d8 = new Date(Date.UTC(2026, 0, 9))
+const d5 = new Date(Date.UTC(2026, 0, 6))
+const anchorDayNo = Math.floor(Date.UTC(2026, 0, 2) / 86400000) - HABIT_ANCHOR_DAY_NO
+const r1 = habitRemindersForDate(d1)[0]
+const r8 = habitRemindersForDate(d8)[0]
+habitOk.pattern =
+  anchorDayNo === 1 &&
+  r1?.page === '/knee/' && r1?.label.includes('第 1 轮 · 第 1 次') &&
+  r8?.page === '/nose/' && r8?.label.includes('第 1 轮 · 第 1 次') &&
+  habitRemindersForDate(d5).length === 0
+console.log('同日期两次一致:', habitOk.det)
+console.log('锚点节奏（膝1/2/4/7 · 鼻8/9/11/14）:', habitOk.pattern)
+
+const litAllOk = Object.values(litOk).every(Boolean)
+const habitAllOk = Object.values(habitOk).every(Boolean)
+if (!litAllOk) console.log('!!! 识字复习自检未通过')
+if (!habitAllOk) console.log('!!! 习惯提醒自检未通过')
+if (!same || !rerollSame || !swapOk || !braveOk || !paceOk || !okSlots || !litAllOk || !habitAllOk) process.exitCode = 1
 `
 
 writeFileSync(join(tmp, 'verify.mjs'), runner)

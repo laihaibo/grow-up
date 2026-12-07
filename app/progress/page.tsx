@@ -3,14 +3,36 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ACTIVITY_BY_ID, ALL_ACTIVITIES, CHOICE_BY_ID, CHOICE_PROMPTS, DOMAIN_META, ageInfo, type Domain } from '@/lib/activities'
 import { LITERACY_ID, buildDayPlan, dateKey } from '@/lib/plan'
-import { loadProgress, saveProgress, type ProgressStore } from '@/lib/storage'
+import { QZW_GROUPS, literacyForDate } from '@/lib/literacy'
+import { loadLiteracy, loadProgress, saveLiteracy, saveProgress, type LiteracyStore, type ProgressStore } from '@/lib/storage'
 
 const DOMAINS = Object.keys(DOMAIN_META) as Domain[]
+
+/** 导出/导入的识字打卡清洗：key 必须是日期，值只能是 newDone/reviewDone 布尔 */
+function cleanLiteracy(raw: unknown): { store: LiteracyStore; dropped: number } {
+  const store: LiteracyStore = {}
+  let dropped = 0
+  if (!raw || typeof raw !== 'object') return { store, dropped }
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !v || typeof v !== 'object') {
+      dropped++
+      continue
+    }
+    const m = v as { newDone?: unknown; reviewDone?: unknown }
+    const marks: LiteracyStore[string] = {}
+    if (typeof m.newDone === 'boolean') marks.newDone = m.newDone
+    if (typeof m.reviewDone === 'boolean') marks.reviewDone = m.reviewDone
+    if ('newDone' in marks || 'reviewDone' in marks) store[k] = marks
+    else dropped++
+  }
+  return { store, dropped }
+}
 
 export default function ProgressPage() {
   const [today] = useState(() => new Date())
   const [mounted, setMounted] = useState(false)
   const [progress, setProgress] = useState<ProgressStore>({})
+  const [litStore, setLitStore] = useState<LiteracyStore>({})
   const [msg, setMsg] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -18,15 +40,17 @@ export default function ProgressPage() {
 
   useEffect(() => {
     setProgress(loadProgress())
+    setLitStore(loadLiteracy())
     setMounted(true)
   }, [])
 
   function exportJson() {
     const data = {
       app: 'grow-up',
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       progress: loadProgress(),
+      literacy: loadLiteracy(),
       meta: {
         note: '小芽成长打卡数据，可重新导入',
       },
@@ -46,7 +70,7 @@ export default function ProgressPage() {
   async function importJson(file: File) {
     try {
       const text = await file.text()
-      const parsed = JSON.parse(text) as { progress?: ProgressStore } & ProgressStore
+      const parsed = JSON.parse(text) as { progress?: ProgressStore; literacy?: unknown } & ProgressStore
       const next = parsed && typeof parsed === 'object' && parsed.progress ? parsed.progress : (parsed as ProgressStore)
       if (!next || typeof next !== 'object') throw new Error('bad')
       const cleaned: ProgressStore = {}
@@ -60,18 +84,27 @@ export default function ProgressPage() {
           if (ids.length) cleaned[k] = ids
         }
       }
+      const lit = cleanLiteracy(parsed?.literacy)
       const days = Object.keys(cleaned).length
-      if (days === 0) {
+      const litDays = Object.keys(lit.store).length
+      if (days === 0 && litDays === 0) {
         setMsg('导入失败：文件里没有可识别的打卡记录')
         return
       }
-      if (!window.confirm(`将导入 ${days} 天记录。同一天的记录会以导入文件为准（覆盖现有数据）。继续？`)) {
+      if (!window.confirm(`将导入 ${days} 天计划记录、${litDays} 天识字记录。同一天的记录会以导入文件为准（覆盖现有数据）。继续？`)) {
         return
       }
       const merged: ProgressStore = { ...loadProgress(), ...cleaned }
       saveProgress(merged)
       setProgress(merged)
-      setMsg(`已导入 ${days} 天记录${dropped > 0 ? `（跳过 ${dropped} 条无法识别的记录）` : ''}`)
+      const mergedLit: LiteracyStore = { ...loadLiteracy(), ...lit.store }
+      saveLiteracy(mergedLit)
+      setLitStore(mergedLit)
+      setMsg(
+        `已导入 ${days} 天计划记录、${litDays} 天识字记录${
+          dropped + lit.dropped > 0 ? `（跳过 ${dropped + lit.dropped} 条无法识别的记录）` : ''
+        }`,
+      )
     } catch {
       setMsg('导入失败：请选择本 App 导出的 JSON 文件')
     }
@@ -147,6 +180,30 @@ export default function ProgressPage() {
   const allDoneCount = Object.values(progress).reduce((s, list) => s + list.length, 0)
   const age = ageInfo(today)
 
+  // —— 识字进度（千字文）：新字打卡天数 × 4 = 已学字数，中断不清零 ——
+  const literacy = literacyForDate(today)
+  const litMarks = Object.values(litStore)
+  const litDays = litMarks.filter((m) => m?.newDone || m?.reviewDone).length
+  const learnedChars = Math.min(1000, litMarks.filter((m) => m?.newDone).length * 4)
+  const weekNew = useMemo(() => {
+    let n = 0
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(today)
+      d.setDate(d.getDate() - i)
+      if (litStore[dateKey(d)]?.newDone) n++
+    }
+    return n
+  }, [litStore, today])
+  const weekReview = useMemo(() => {
+    let n = 0
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(today)
+      d.setDate(d.getDate() - i)
+      if (litStore[dateKey(d)]?.reviewDone) n++
+    }
+    return n
+  }, [litStore, today])
+
   const domainHits = useMemo(() => {
     const map: Record<Domain, number> = { health: 0, language: 0, social: 0, science: 0, art: 0 }
     for (const list of Object.values(progress)) {
@@ -212,6 +269,36 @@ export default function ProgressPage() {
           <div className="lbl">{age.turnedFour ? '年龄' : '距 4 岁'}</div>
         </div>
       </div>
+
+      <section className="glass page-block">
+        <h3>识字进度（千字文）</h3>
+        <p>
+          每天 4 个新字，复习按遗忘曲线回看。「已学字数」按新字打卡天数累计——中断几天不清零，
+          补上打卡就继续涨。目标走完 250 句一整轮，不赶进度。
+        </p>
+        <div className="stat-grid">
+          <div className="stat">
+            <div className="num">{learnedChars}</div>
+            <div className="lbl">已学字数</div>
+          </div>
+          <div className="stat">
+            <div className="num">{litDays}</div>
+            <div className="lbl">识字打卡天数</div>
+          </div>
+          <div className="stat">
+            <div className="num">{weekNew}/7</div>
+            <div className="lbl">近 7 天新字</div>
+          </div>
+          <div className="stat">
+            <div className="num">{weekReview}/7</div>
+            <div className="lbl">近 7 天复习</div>
+          </div>
+        </div>
+        <p style={{ marginTop: 10, fontSize: 13, fontWeight: 600 }}>
+          今日识字「{literacy.phrase}」 · 千字文第 {literacy.groupNo}/{QZW_GROUPS} 句
+          {learnedChars > 0 ? ` · 已学约 ${Math.round((learnedChars / 1000) * 100)}%` : ''}
+        </p>
+      </section>
 
       <section className="glass page-block">
         <h3>近 4 周领域趋势</h3>
